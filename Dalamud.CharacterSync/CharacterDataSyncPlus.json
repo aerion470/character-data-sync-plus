@@ -5,6 +5,7 @@
   "Description": "Reads and writes for selected settings use your source character’s files. Editing a shared setting on an alt also changes it for the source. Open /pcharsync to review the source, backups and sync status. Saved routing changes take effect on the next game start.",
   "RepoUrl": "https://github.com/aerion470/character-data-sync-plus",
   "IconUrl": "https://raw.githubusercontent.com/aerion470/character-data-sync-plus/master/res/icon.png",
+  "Tags": ["character", "settings", "sync", "hotbars", "backup"],
   "CategoryTags": ["Utility"],
   "LoadPriority": -1,
   "LoadRequiredState": 1,

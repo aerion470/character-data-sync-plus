@@ -2,8 +2,8 @@
   <PropertyGroup Label="Target">
     <AssemblyName>CharacterDataSyncPlus</AssemblyName>
     <RootNamespace>Dalamud.CharacterSync</RootNamespace>
-    <Version>2.1.2.1</Version>
-    <AssemblyVersion>2.1.2.1</AssemblyVersion>
+    <Version>2.1.2.2</Version>
+    <AssemblyVersion>2.1.2.2</AssemblyVersion>
   </PropertyGroup>
 
   <PropertyGroup Label="Documentation">

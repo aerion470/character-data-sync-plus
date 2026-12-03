@@ -6,7 +6,7 @@ Character Data Sync+ is ChatMGP’s maintained fork of Character Data Sync by X'
 
 1. In your XIVLauncher `pluginConfigs` folder, keep a copy of `Dalamud.CharacterSync.json` and the `Dalamud.CharacterSync` folder that contains your backups. On a standard Windows install this folder is `%APPDATA%\XIVLauncher\pluginConfigs`.
 2. In Dalamud, uninstall **Character Data Sync**. Keep its saved configuration and data when removing it. Remove any developer-plugin registration for the original `Dalamud.CharacterSync.dll`, then close FFXIV completely.
-3. Refresh the ChatMGP desktop updater and choose **I** to install **Character Data Sync+**. For a manual install, extract **all** files from `CharacterDataSyncPlus-2.1.2.1.zip` into their own folder, such as `%USERPROFILE%\XIVDev\CharacterDataSyncPlus`. In Dalamud’s developer plugin settings, register that folder’s `CharacterDataSyncPlus.dll`. Enable the plugin and turn on **Start on Boot** for it. Leave automatic reload off for this plugin.
+3. Refresh the ChatMGP desktop updater and choose **I** to install **Character Data Sync+**. For a manual install, extract **all** files from `CharacterDataSyncPlus-2.1.2.2.zip` into their own folder, such as `%USERPROFILE%\XIVDev\CharacterDataSyncPlus`. In Dalamud’s developer plugin settings, register that folder’s `CharacterDataSyncPlus.dll`. Enable the plugin and turn on **Start on Boot** for it. Leave automatic reload off for this plugin.
 4. Open `/pcharsync` and check the imported character name, enabled state, options and backup count. A first install during play stays inactive for that session. Fully restart FFXIV, then open `/pcharsync` again to check the session status. The settings gear also opens this window if the command belongs to another plugin.
 
 The fork imports from the original JSON only when `CharacterDataSyncPlus.json` does not yet exist. Future changes use the fork’s own configuration. **Open original plugin backups** opens the old backup folder. New backups and retention use `pluginConfigs/CharacterDataSyncPlus/backups`. The ChatMGP desktop updater targets the fork’s separate developer DLL. Close the game for updates so an active file route stays in place through the last save.
@@ -21,13 +21,13 @@ The fork imports from the original JSON only when `CharacterDataSyncPlus.json` d
 
 ## Build and verify
 
-Use .NET SDK `10.0.100` and `Dalamud.NET.Sdk/15.0.0`. Version `2.1.2.1` was built against Dalamud `15.0.4.2` and FFXIVClientStructs `7.58.1.9524`. Set `DALAMUD_HOME` to the extracted stable reference archive. The archive for this build is pinned to `goatcorp/dalamud-distrib` commit `9557442814336cc766183559de2dbf290f643c14`, file `latest.zip`, SHA-256 `2ead3c5917276763cd872c9b8594c66b2e1aae1a7181e6d35aaff3e0111aef08`.
+Use .NET SDK `10.0.100` and `Dalamud.NET.Sdk/15.0.0`. Version `2.1.2.2` was built against Dalamud `15.0.4.2` and FFXIVClientStructs `7.58.1.9524`. Set `DALAMUD_HOME` to the extracted stable reference archive. The archive for this build is pinned to `goatcorp/dalamud-distrib` commit `9557442814336cc766183559de2dbf290f643c14`, file `latest.zip`, SHA-256 `2ead3c5917276763cd872c9b8594c66b2e1aae1a7181e6d35aaff3e0111aef08`.
 
 ```sh
 dotnet restore Dalamud.CharacterSync/Dalamud.CharacterSync.csproj --locked-mode
 dotnet build Dalamud.CharacterSync/Dalamud.CharacterSync.csproj -c Release --no-restore
 dotnet run --project tests/CharacterSync.Checks/CharacterSync.Checks.csproj -c Release
-python tools/package_release.py --build Dalamud.CharacterSync/bin/Release --tag v2.1.2.1 --output dist
+python tools/package_release.py --build Dalamud.CharacterSync/bin/Release --tag v2.1.2.2 --output dist
 ```
 
 The checks use temporary character directories and cover read/write routing, configuration migration and backup rotation. A client test requires a full boot of FFXIV with the fork enabled.

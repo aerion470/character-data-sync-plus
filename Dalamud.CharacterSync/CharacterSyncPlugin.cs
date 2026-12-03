@@ -38,6 +38,7 @@ namespace Dalamud.CharacterSync
             this.windowSystem.AddWindow(this.configWindow);
             interf.UiBuilder.Draw += this.windowSystem.Draw;
             interf.UiBuilder.OpenConfigUi += this.OnOpenConfigUi;
+            interf.UiBuilder.OpenMainUi += this.OnOpenConfigUi;
 
             try
             {
@@ -105,6 +106,7 @@ namespace Dalamud.CharacterSync
         public void Dispose()
         {
             Service.Interface.UiBuilder.OpenConfigUi -= this.OnOpenConfigUi;
+            Service.Interface.UiBuilder.OpenMainUi -= this.OnOpenConfigUi;
             Service.Interface.UiBuilder.Draw -= this.windowSystem.Draw;
             this.windowSystem.RemoveAllWindows();
             if (this.commandInfo != null &&
