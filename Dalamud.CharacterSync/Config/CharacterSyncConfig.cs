@@ -1,7 +1,5 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 
-using Dalamud.Configuration;
-
 namespace Dalamud.CharacterSync.Config
 {
     /// <summary>
@@ -9,9 +7,9 @@ namespace Dalamud.CharacterSync.Config
     /// </summary>
     [SuppressMessage("StyleCop.CSharp.OrderingRules", "SA1201:Elements should appear in the correct order", Justification = "Personal choice.")]
     [SuppressMessage("StyleCop.CSharp.MaintainabilityRules", "SA1401:Fields should be private", Justification = "Easier ImGui ref usage.")]
-    public class CharacterSyncConfig : IPluginConfiguration
+    public partial class CharacterSyncConfig
     {
-        /// <inheritdoc/>
+        /// <summary>Gets or sets the saved configuration version.</summary>
         public int Version { get; set; } = 0;
 
         /// <summary>
@@ -73,10 +71,5 @@ namespace Dalamud.CharacterSync.Config
         /// Gets or sets the number of backups to keep.
         /// </summary>
         public int BackupCount = 7;
-
-        /// <summary>
-        /// Save the configuration.
-        /// </summary>
-        public void Save() => Service.Interface.SavePluginConfig(this);
     }
 }

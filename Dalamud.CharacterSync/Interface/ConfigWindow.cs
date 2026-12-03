@@ -1,8 +1,9 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Numerics;
 
 using Dalamud.Bindings.ImGui;
+using Dalamud.CharacterSync.Config;
 using Dalamud.Interface.Windowing;
 
 namespace Dalamud.CharacterSync.Interface
@@ -12,89 +13,125 @@ namespace Dalamud.CharacterSync.Interface
     /// </summary>
     internal class ConfigWindow : Window
     {
+        private string? feedback;
+
         /// <summary>
         /// Initializes a new instance of the <see cref="ConfigWindow"/> class.
         /// </summary>
         public ConfigWindow()
-            : base("Character Sync Config", ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoScrollbar)
+            : base("Character Data Sync Plus", ImGuiWindowFlags.NoCollapse)
         {
-            this.Size = new Vector2(750, 520);
+            this.Size = new Vector2(680, 580);
+            this.SizeCondition = ImGuiCond.FirstUseEver;
         }
+
+        /// <summary>Gets or sets the actual routing state for this session.</summary>
+        internal string Status { get; set; } = "Sync is inactive.";
+
+        /// <summary>Gets or sets a value indicating whether the stored settings loaded safely.</summary>
+        internal bool ConfigurationLoaded { get; set; }
 
         /// <inheritdoc/>
         public override void Draw()
         {
-            ImGui.PushTextWrapPos();
-            ImGui.Text("This window allows you to configure Character Sync.");
-            ImGui.Text("Click the button below while being logged in on your main character - all logins from now on will use this character's save data!");
-            ImGui.Text("None of your save data will be modified.");
-            ImGui.Text("Please note that it is recommended to restart your game after changing these settings.");
-            ImGui.PopTextWrapPos();
+            ImGui.TextWrapped(this.Status);
             ImGui.Separator();
-
-            if (!Service.PlayerState.IsLoaded)
+            if (this.ConfigurationLoaded)
             {
-                ImGui.Text("Please log in before using this plugin.");
-                return;
+                this.DrawSettings();
             }
 
-            if (ImGui.Button("Set save data to current character"))
+            if (ImGui.Button("Open backups folder"))
             {
-                Service.Configuration.Cid = Service.PlayerState.ContentId;
-                Service.Configuration.SetName =
-                    $"{Service.PlayerState.CharacterName} on {Service.PlayerState.HomeWorld.Value.Name}";
-                Service.Configuration.Save();
-                Service.PluginLog.Info("CS saved.");
+                this.OpenBackups(Path.Combine(Service.Interface.GetPluginConfigDirectory(), "backups"));
             }
 
-            if (Service.Configuration.Cid == 0)
+            ImGui.SameLine();
+            if (ImGui.Button("Open original plugin backups"))
             {
-                ImGui.Text("No character was set as main character yet.");
-                ImGui.Text("Please click the button above while being logged in on your main character.");
+                this.OpenBackups(CharacterSyncConfigStore.LegacyBackupDirectory(Service.Interface.ConfigFile));
+            }
+
+            if (this.feedback != null)
+            {
+                ImGui.TextWrapped(this.feedback);
+            }
+        }
+
+        private void DrawSettings()
+        {
+            var config = Service.Configuration;
+            ImGui.TextWrapped("Saved changes take effect after a full game restart. Other characters read and write the selected source files. Changing a synced setting on an alt also changes the source character's file.");
+            ImGui.Checkbox("Enable sync", ref config.IsEnabled);
+            ImGui.TextWrapped(config.Cid == 0
+                ? "Select a source character to start syncing."
+                : $"Selected source: {config.SetName} (FFXIV_CHR{config.Cid:X16})");
+
+            if (Service.PlayerState.IsLoaded && Service.PlayerState.ContentId != 0)
+            {
+                if (ImGui.Button("Select the logged-in character as source"))
+                {
+                    config.Cid = Service.PlayerState.ContentId;
+                    config.SetName = $"{Service.PlayerState.CharacterName} on {Service.PlayerState.HomeWorld.Value.Name}";
+                    this.feedback = "Source selected. Save your changes for the next restart.";
+                }
             }
             else
             {
-                ImGui.Text($"Currently set to {Service.Configuration.SetName}(FFXIV_CHR{Service.Configuration.Cid:X16})");
+                ImGui.TextWrapped("Log in on the character you want to select as the source.");
             }
-
-            ImGui.Dummy(new Vector2(5, 5));
-
-            ImGui.Text(
-                $"The logged in character is {Service.PlayerState.CharacterName} on {Service.PlayerState.HomeWorld.Value.Name}(FFXIV_CHR{Service.PlayerState.ContentId:X16}");
-            ImGui.Dummy(new Vector2(20, 20));
-
-            ImGui.Text("Backups to keep:");
-            ImGui.SameLine();
-            ImGui.InputInt(string.Empty, ref Service.Configuration.BackupCount, 1, 10);
-            if (ImGui.Button("Open Backups Folder"))
-            {
-                var path = Path.Combine(Service.Interface.GetPluginConfigDirectory(), "backups");
-                try
-                {
-                    Utility.Util.OpenLink(path);
-                }
-                catch (Exception e)
-                {
-                    Service.PluginLog.Error(e, "Failed to open backups folder.");
-                }
-            }
-
-            ImGui.Checkbox("Sync Hotbars", ref Service.Configuration.SyncHotbars);
-            ImGui.Checkbox("Sync Macros", ref Service.Configuration.SyncMacro);
-            ImGui.Checkbox("Sync Keybinds", ref Service.Configuration.SyncKeybind);
-            ImGui.Checkbox("Sync Chatlog Settings", ref Service.Configuration.SyncLogfilter);
-            ImGui.Checkbox("Sync Character Settings", ref Service.Configuration.SyncCharSettings);
-            ImGui.Checkbox("Sync Keyboard Settings", ref Service.Configuration.SyncKeyboardSettings);
-            ImGui.Checkbox("Sync Gamepad Settings", ref Service.Configuration.SyncGamepadSettings);
-            ImGui.Checkbox("Sync Card Sets and Verminion Settings", ref Service.Configuration.SyncCardSets);
 
             ImGui.Separator();
+            ImGui.Checkbox("Sync Hotbars", ref config.SyncHotbars);
+            ImGui.Checkbox("Sync Macros", ref config.SyncMacro);
+            ImGui.Checkbox("Sync Keybinds", ref config.SyncKeybind);
+            ImGui.Checkbox("Sync Chatlog Settings", ref config.SyncLogfilter);
+            ImGui.Checkbox("Sync Character Settings", ref config.SyncCharSettings);
+            ImGui.Checkbox("Sync Keyboard Settings", ref config.SyncKeyboardSettings);
+            ImGui.Checkbox("Sync Gamepad Settings", ref config.SyncGamepadSettings);
+            ImGui.Checkbox("Sync Card Sets and Verminion Settings", ref config.SyncCardSets);
+            ImGui.TextWrapped("HUD layouts (ADDON.DAT) are included whenever sync is active.");
 
-            if (ImGui.Button("Save"))
+            ImGui.Separator();
+            ImGui.InputInt("Backups to keep (0 turns off new backups)", ref config.BackupCount);
+            if (ImGui.Button("Save for next restart"))
             {
-                this.IsOpen = false;
-                Service.Configuration.Save();
-                Service.PluginLog.Information("CS saved.");
+                if (config.BackupCount < 0)
+                {
+                    this.feedback = "Enter a backup count of zero or more.";
+                    return;
+                }
+
+                try
+                {
+                    config.Save();
+                    this.feedback = "Settings saved for the next game restart.";
+                }
+                catch (Exception ex)
+                {
+                    this.feedback = $"Could not save settings. {ex.GetBaseException().Message}";
+                    Service.PluginLog.Error(ex, "Could not save settings.");
+                }
+            }
+        }
+
+        private void OpenBackups(string path)
+        {
+            try
+            {
+                if (!Directory.Exists(path))
+                {
+                    this.feedback = $"No backups directory was found at {path}.";
+                    return;
+                }
+
+                Utility.Util.OpenLink(path);
+                this.feedback = null;
+            }
+            catch (Exception ex)
+            {
+                this.feedback = $"Could not open backups. {ex.GetBaseException().Message}";
+                Service.PluginLog.Error(ex, "Could not open backups.");
             }
         }
     }

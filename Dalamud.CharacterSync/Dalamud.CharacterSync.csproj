@@ -1,6 +1,9 @@
 ﻿<Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup Label="Target">
-    <AssemblyVersion>2.1.1.1</AssemblyVersion>
+    <AssemblyName>CharacterDataSyncPlus</AssemblyName>
+    <RootNamespace>Dalamud.CharacterSync</RootNamespace>
+    <Version>2.1.2.0</Version>
+    <AssemblyVersion>2.1.2.0</AssemblyVersion>
   </PropertyGroup>
 
   <PropertyGroup Label="Documentation">

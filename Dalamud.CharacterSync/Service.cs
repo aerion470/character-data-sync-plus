@@ -22,12 +22,6 @@ namespace Dalamud.CharacterSync
         internal static IDalamudPluginInterface Interface { get; private set; } = null!;
 
         /// <summary>
-        /// Gets the Dalamud framework service.
-        /// </summary>
-        [PluginService]
-        internal static IFramework Framework { get; private set; } = null!;
-
-        /// <summary>
         /// Gets the Dalamud client state.
         /// </summary>
         [PluginService]
@@ -40,7 +34,7 @@ namespace Dalamud.CharacterSync
         internal static ICommandManager CommandManager { get; private set; } = null!;
 
         /// <summary>
-        /// Gets the Dalamud command manager.
+        /// Gets the game interop provider.
         /// </summary>
         [PluginService]
         internal static IGameInteropProvider Interop { get; private set; } = null!;
@@ -54,7 +48,7 @@ namespace Dalamud.CharacterSync
         /// <summary>
         /// Gets or sets the Dalamud plugin logger.
         /// </summary>
-        internal static IPluginLog PluginLog { get;  set; } = null!;
+        internal static IPluginLog PluginLog { get; set; } = null!;
 
         /// <summary>
         /// Gets the scanner.
