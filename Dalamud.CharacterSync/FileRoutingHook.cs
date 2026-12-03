@@ -64,7 +64,7 @@ namespace Dalamud.CharacterSync
                 var snapshot = this.routing;
                 if (widePath != null && snapshot != null)
                 {
-                    replacement = snapshot.Resolve(new string(widePath));
+                    replacement = snapshot.Resolve(System.Runtime.InteropServices.MemoryMarshal.CreateReadOnlySpanFromNullTerminated(widePath));
                 }
             }
             catch (Exception ex)

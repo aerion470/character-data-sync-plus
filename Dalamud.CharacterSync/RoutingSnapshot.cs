@@ -105,29 +105,45 @@ namespace Dalamud.CharacterSync
         /// <summary>Looks up the source file for an alt's read or write.</summary>
         /// <param name="path">Original game file path.</param>
         /// <returns>The selected source path, or null to use the original game path.</returns>
-        internal string? Resolve(string path)
+        internal string? Resolve(ReadOnlySpan<char> path)
         {
             if (!path.EndsWith(".DAT", StringComparison.OrdinalIgnoreCase))
                 return null;
 
-            path = NormalizeSeparators(path);
-            var fileName = Path.GetFileName(path);
-            if (!this.sourceFiles.TryGetValue(fileName, out var sourceFile))
+            int rootLength = this.userDirectory.Length;
+            int characterStart = rootLength + (Path.EndsInDirectorySeparator(this.userDirectory) ? 0 : 1);
+            const int characterLength = 25; // FFXIV_CHR followed by 16 hexadecimal digits.
+            int fileSeparator = characterStart + characterLength;
+            if (path.Length <= fileSeparator + 1 || !IsSeparator(path[fileSeparator]) ||
+                !IsSeparator(path[characterStart - 1]) ||
+                !CharacterDirectory.TryGetContentId(path.Slice(characterStart, characterLength), out var cid) ||
+                cid == this.sourceId || cid == 0)
                 return null;
 
-            var character = Path.GetDirectoryName(path);
-            if (character == null || !CharacterDirectory.TryGetContentId(Path.GetFileName(character), out var cid) ||
-                cid == this.sourceId || cid == 0 ||
-                !string.Equals(Path.GetDirectoryName(character), this.userDirectory, StringComparison.OrdinalIgnoreCase))
+            // The game can mix Windows and forward slashes within a single path.
+            var root = path[..rootLength];
+            for (int i = 0; i < root.Length; i++)
+            {
+                char expected = this.userDirectory[i];
+                if (root[i] != expected && !(IsSeparator(expected) && IsSeparator(root[i])) &&
+                    char.ToUpperInvariant(root[i]) != char.ToUpperInvariant(expected))
+                    return null;
+            }
+
+            var fileName = path[(fileSeparator + 1)..];
+            var lookup = this.sourceFiles.GetAlternateLookup<ReadOnlySpan<char>>();
+            if (!lookup.TryGetValue(fileName, out var sourceFile))
                 return null;
 
             if (IsRealDirectory(this.sourceDirectory) && IsUsableFile(sourceFile))
                 return sourceFile;
 
             // Once an alt has fallen back to its own file, keep it there until the next boot.
-            this.sourceFiles.TryRemove(fileName, out _);
+            lookup.TryRemove(fileName, out _);
             return null;
         }
+
+        private static bool IsSeparator(char value) => value is '/' or '\\';
 
         private static string NormalizeSeparators(string path) =>
             path.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar);
