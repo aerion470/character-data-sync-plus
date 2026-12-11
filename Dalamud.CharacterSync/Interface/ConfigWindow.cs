@@ -14,6 +14,9 @@ namespace Dalamud.CharacterSync.Interface
     internal class ConfigWindow : Window
     {
         private string? feedback;
+        private bool justSaved;
+        private CharacterSyncConfig? draft;
+        private CharacterSyncConfig? saved;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ConfigWindow"/> class.
@@ -23,6 +26,11 @@ namespace Dalamud.CharacterSync.Interface
         {
             this.Size = new Vector2(680, 580);
             this.SizeCondition = ImGuiCond.FirstUseEver;
+            this.SizeConstraints = new WindowSizeConstraints
+            {
+                MinimumSize = new Vector2(360, 260),
+                MaximumSize = new Vector2(float.MaxValue),
+            };
         }
 
         /// <summary>Gets or sets the actual routing state for this session.</summary>
@@ -34,6 +42,7 @@ namespace Dalamud.CharacterSync.Interface
         /// <inheritdoc/>
         public override void Draw()
         {
+            ImGui.TextDisabled("THIS SESSION");
             ImGui.TextWrapped(this.Status);
             ImGui.Separator();
             if (this.ConfigurationLoaded)
@@ -46,7 +55,7 @@ namespace Dalamud.CharacterSync.Interface
                 this.OpenBackups(Path.Combine(Service.Interface.GetPluginConfigDirectory(), "backups"));
             }
 
-            ImGui.SameLine();
+            ContinueRow("Open original plugin backups");
             if (ImGui.Button("Open original plugin backups"))
             {
                 this.OpenBackups(CharacterSyncConfigStore.LegacyBackupDirectory(Service.Interface.ConfigFile));
@@ -58,22 +67,44 @@ namespace Dalamud.CharacterSync.Interface
             }
         }
 
+        private static void ContinueRow(string next)
+        {
+            var width = ImGui.CalcTextSize(next).X + (2 * ImGui.GetStyle().FramePadding.X);
+            if (ImGui.GetItemRectMax().X + ImGui.GetStyle().ItemSpacing.X + width <=
+                ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X)
+            {
+                ImGui.SameLine();
+            }
+        }
+
+        private static void DrawCategory(string label, string file, ref bool enabled)
+        {
+            ImGui.TableNextColumn();
+            ImGui.Checkbox(label, ref enabled);
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.SetTooltip(file);
+            }
+        }
+
         private void DrawSettings()
         {
-            var config = Service.Configuration;
-            ImGui.TextWrapped("Saved changes take effect after a full game restart. Other characters read and write the selected source files. Changing a synced setting on an alt also changes the source character's file.");
+            // The boot configuration never changes. Saved and pending edits are separate copies.
+            this.saved ??= Service.Configuration.Copy();
+            var config = this.draft ??= this.saved.Copy();
+            ImGui.TextDisabled("NEXT GAME START");
             ImGui.Checkbox("Enable sync", ref config.IsEnabled);
             ImGui.TextWrapped(config.Cid == 0
-                ? "Select a source character to start syncing."
-                : $"Selected source: {config.SetName} (FFXIV_CHR{config.Cid:X16})");
+                ? "Choose a source character before enabling sync."
+                : $"Source: {config.SetName} (FFXIV_CHR{config.Cid:X16})");
 
             if (Service.PlayerState.IsLoaded && Service.PlayerState.ContentId != 0)
             {
-                if (ImGui.Button("Select the logged-in character as source"))
+                if (ImGui.Button("Use logged-in character as source"))
                 {
                     config.Cid = Service.PlayerState.ContentId;
                     config.SetName = $"{Service.PlayerState.CharacterName} on {Service.PlayerState.HomeWorld.Value.Name}";
-                    this.feedback = "Source selected. Save your changes for the next restart.";
+                    this.feedback = null;
                 }
             }
             else
@@ -81,38 +112,78 @@ namespace Dalamud.CharacterSync.Interface
                 ImGui.TextWrapped("Log in on the character you want to select as the source.");
             }
 
+            ImGui.TextWrapped("Edits to a shared setting on an alt also change the source character's file.");
             ImGui.Separator();
-            ImGui.Checkbox("Sync Hotbars", ref config.SyncHotbars);
-            ImGui.Checkbox("Sync Macros", ref config.SyncMacro);
-            ImGui.Checkbox("Sync Keybinds", ref config.SyncKeybind);
-            ImGui.Checkbox("Sync Chatlog Settings", ref config.SyncLogfilter);
-            ImGui.Checkbox("Sync Character Settings", ref config.SyncCharSettings);
-            ImGui.Checkbox("Sync Keyboard Settings", ref config.SyncKeyboardSettings);
-            ImGui.Checkbox("Sync Gamepad Settings", ref config.SyncGamepadSettings);
-            ImGui.Checkbox("Sync Card Sets and Verminion Settings", ref config.SyncCardSets);
-            ImGui.TextWrapped("HUD layouts (ADDON.DAT) are included whenever sync is active.");
+            ImGui.TextUnformatted($"Shared settings    {config.CountSelected()} / 8 selected");
+            ImGui.TextWrapped("HUD layouts (ADDON.DAT) are always included when sync is active.");
+            int columns = ImGui.GetContentRegionAvail().X >= 32 * ImGui.GetFontSize() ? 2 : 1;
+            if (ImGui.BeginTable("##sharing", columns, ImGuiTableFlags.SizingStretchSame))
+            {
+                DrawCategory("Hotbars", "HOTBAR.DAT", ref config.SyncHotbars);
+                DrawCategory("Macros", "MACRO.DAT", ref config.SyncMacro);
+                DrawCategory("Keybinds", "KEYBIND.DAT", ref config.SyncKeybind);
+                DrawCategory("Chat log filters", "LOGFLTR.DAT", ref config.SyncLogfilter);
+                DrawCategory("Keyboard controls", "CONTROL0.DAT", ref config.SyncKeyboardSettings);
+                DrawCategory("Gamepad controls", "CONTROL1.DAT", ref config.SyncGamepadSettings);
+                DrawCategory("Character settings", "COMMON.DAT", ref config.SyncCharSettings);
+                DrawCategory("Card sets and Verminion", "GS.DAT", ref config.SyncCardSets);
+                ImGui.EndTable();
+            }
 
             ImGui.Separator();
-            ImGui.InputInt("Backups to keep (0 turns off new backups)", ref config.BackupCount);
+            ImGui.SetNextItemWidth(8 * ImGui.GetFontSize());
+            ImGui.InputInt("Backups to keep", ref config.BackupCount);
+            if (config.BackupCount <= 0)
+            {
+                ImGui.TextWrapped(config.BackupCount < 0
+                    ? "Enter a backup count of zero or more."
+                    : "New backups and rotation will be off. Existing backups stay in place.");
+            }
+
+            bool changed = !config.Matches(this.saved);
+            if (changed)
+            {
+                this.justSaved = false;
+                ImGui.TextUnformatted("Unsaved changes");
+            }
+            else if (!this.saved.Matches(Service.Configuration))
+            {
+                ImGui.TextWrapped("Saved changes will apply after a full game restart.");
+            }
+            else if (this.justSaved)
+            {
+                ImGui.TextUnformatted("Settings saved.");
+            }
+
+            ImGui.BeginDisabled(config.BackupCount < 0);
             if (ImGui.Button("Save for next restart"))
             {
-                if (config.BackupCount < 0)
-                {
-                    this.feedback = "Enter a backup count of zero or more.";
-                    return;
-                }
-
                 try
                 {
                     config.Save();
-                    this.feedback = "Settings saved for the next game restart.";
+                    this.saved = config.Copy();
+                    this.justSaved = true;
+                    this.feedback = null;
                 }
                 catch (Exception ex)
                 {
+                    this.justSaved = false;
                     this.feedback = $"Could not save settings. {ex.GetBaseException().Message}";
                     Service.PluginLog.Error(ex, "Could not save settings.");
                 }
             }
+
+            ImGui.EndDisabled();
+            ContinueRow("Discard changes");
+            ImGui.BeginDisabled(!changed);
+            if (ImGui.Button("Discard changes"))
+            {
+                this.draft = this.saved.Copy();
+                this.feedback = null;
+            }
+
+            ImGui.EndDisabled();
+            ImGui.Separator();
         }
 
         private void OpenBackups(string path)

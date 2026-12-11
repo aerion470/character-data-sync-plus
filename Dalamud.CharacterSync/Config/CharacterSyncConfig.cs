@@ -71,5 +71,28 @@ namespace Dalamud.CharacterSync.Config
         /// Gets or sets the number of backups to keep.
         /// </summary>
         public int BackupCount = 7;
+
+        /// <summary>Creates an independent settings draft. All members are value types or strings.</summary>
+        /// <returns>A copy that is safe to edit before saving.</returns>
+        internal CharacterSyncConfig Copy() => (CharacterSyncConfig)this.MemberwiseClone();
+
+        /// <summary>Counts optional categories, excluding the automatic HUD layout.</summary>
+        /// <returns>The number of optional selections.</returns>
+        internal int CountSelected() =>
+            (this.SyncHotbars ? 1 : 0) + (this.SyncMacro ? 1 : 0) +
+            (this.SyncKeybind ? 1 : 0) + (this.SyncLogfilter ? 1 : 0) +
+            (this.SyncCharSettings ? 1 : 0) + (this.SyncCardSets ? 1 : 0) +
+            (this.SyncKeyboardSettings ? 1 : 0) + (this.SyncGamepadSettings ? 1 : 0);
+
+        /// <summary>Compares all settings editable in the configuration window.</summary>
+        /// <param name="other">The saved settings or the startup snapshot.</param>
+        /// <returns>True when the editable settings match.</returns>
+        internal bool Matches(CharacterSyncConfig other) =>
+            this.IsEnabled == other.IsEnabled && this.Cid == other.Cid &&
+            this.SetName == other.SetName && this.BackupCount == other.BackupCount &&
+            this.SyncHotbars == other.SyncHotbars && this.SyncMacro == other.SyncMacro &&
+            this.SyncKeybind == other.SyncKeybind && this.SyncLogfilter == other.SyncLogfilter &&
+            this.SyncCharSettings == other.SyncCharSettings && this.SyncCardSets == other.SyncCardSets &&
+            this.SyncKeyboardSettings == other.SyncKeyboardSettings && this.SyncGamepadSettings == other.SyncGamepadSettings;
     }
 }
