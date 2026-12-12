@@ -177,7 +177,8 @@ namespace Dalamud.CharacterSync
             }
 
             this.fileHook = FileRoutingHook.Activate(snapshot);
-            this.configWindow.Status = "Sync is active. " + reason;
+            this.configWindow.ActiveSession = snapshot;
+            this.configWindow.Status = reason;
         }
     }
 }

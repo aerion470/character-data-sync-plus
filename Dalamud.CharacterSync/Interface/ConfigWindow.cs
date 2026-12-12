@@ -36,6 +36,9 @@ namespace Dalamud.CharacterSync.Interface
         /// <summary>Gets or sets the actual routing state for this session.</summary>
         internal string Status { get; set; } = "Sync is inactive.";
 
+        /// <summary>Gets or sets the current boot's routes, independent of draft changes.</summary>
+        internal RoutingSnapshot? ActiveSession { get; set; }
+
         /// <summary>Gets or sets a value indicating whether the stored settings loaded safely.</summary>
         internal bool ConfigurationLoaded { get; set; }
 
@@ -43,6 +46,19 @@ namespace Dalamud.CharacterSync.Interface
         public override void Draw()
         {
             ImGui.TextDisabled("THIS SESSION");
+            if (this.ActiveSession is { } session)
+            {
+                if (session.FallbackStatus is { } warning)
+                {
+                    ImGui.TextColored(new Vector4(1f, 0.73f, 0.34f, 1f), "Source files unavailable");
+                    ImGui.TextWrapped(warning);
+                }
+                else
+                {
+                    ImGui.TextUnformatted("Sync is active.");
+                }
+            }
+
             ImGui.TextWrapped(this.Status);
             ImGui.Separator();
             if (this.ConfigurationLoaded)
@@ -155,7 +171,13 @@ namespace Dalamud.CharacterSync.Interface
                 ImGui.TextUnformatted("Settings saved.");
             }
 
-            ImGui.BeginDisabled(config.BackupCount < 0);
+            bool needsSource = config.IsEnabled && config.Cid == 0;
+            if (needsSource)
+            {
+                ImGui.TextWrapped("Select a source or turn off sync before saving.");
+            }
+
+            ImGui.BeginDisabled(config.BackupCount < 0 || needsSource);
             if (ImGui.Button("Save for next restart"))
             {
                 try

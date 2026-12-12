@@ -61,6 +61,28 @@ internal static class RoutingChecks
 
             Check.That(best == 0, $"30,000 steady-state pass-through decisions allocated {best} managed bytes");
 
+            string[] matched = { InAlt("HOTBAR.DAT"), InAlt("KEYBIND.DAT"), InAlt("ADDON.DAT") };
+            best = long.MaxValue;
+            for (int batch = 0; batch < 4; batch++)
+            {
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                for (int i = 0; i < 3000; i++)
+                {
+                    if (active.Resolve(matched[i % matched.Length]) == null)
+                        throw new InvalidOperationException("matched route unexpectedly disabled");
+                }
+
+                best = Math.Min(best, GC.GetAllocatedBytesForCurrentThread() - before);
+            }
+
+            Console.WriteLine($"3,000 matched route decisions allocated {best} managed bytes in the best steady-state batch.");
+            Check.That(active.FallbackStatus == null, "healthy routes show no fallback");
+            System.Threading.Tasks.Parallel.For(0, 500, i =>
+            {
+                if (active.Resolve(matched[i % matched.Length]) == null)
+                    throw new InvalidOperationException("concurrent routing failed");
+            });
+
             foreach (var (name, set) in options)
             {
                 set(false);
@@ -104,6 +126,8 @@ internal static class RoutingChecks
             config.Cid = MainId;
             File.Delete(InMain("HOTBAR.DAT"));
             Check.That(active.Resolve(InAlt("HOTBAR.DAT")) == null, "deleted source file falls through for reads and writes");
+            Check.That(active.FallbackStatus?.Contains("HOTBAR.DAT") == true && active.FallbackStatus.Contains("8."), "live fallback names the lost file and reports remaining count");
+            var notice = active.FallbackStatus;
             var missingAtBoot = Activate(root.FullName, config);
             File.WriteAllText(InMain("HOTBAR.DAT"), "later");
             Check.That(active.Resolve(InAlt("HOTBAR.DAT")) == null, "restored file cannot re-enable a live route");
@@ -112,6 +136,9 @@ internal static class RoutingChecks
             File.WriteAllText(InMain("MACRO.DAT"), "");
             File.Delete(InMain("GS.DAT"));
             Directory.CreateDirectory(InMain("GS.DAT"));
+            Check.That(active.FallbackStatus == notice, "restoring a file cannot silently clear the live warning");
+            System.Threading.Tasks.Parallel.For(0, 100, i => active.Resolve(InAlt(i % 2 == 0 ? "MACRO.DAT" : "GS.DAT")));
+            Check.That(active.FallbackStatus?.Contains("6.") == true && active.FallbackStatus.Contains("MACRO.DAT") && active.FallbackStatus.Contains("GS.DAT"), "simultaneous losses accumulate in one warning");
             var invalid = Activate(root.FullName, config);
             Check.That(invalid.Resolve(InAlt("MACRO.DAT")) == null, "empty DAT skipped");
             Check.That(invalid.Resolve(InAlt("GS.DAT")) == null, "directory named DAT skipped");

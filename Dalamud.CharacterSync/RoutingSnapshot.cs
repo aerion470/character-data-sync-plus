@@ -11,10 +11,25 @@ namespace Dalamud.CharacterSync
     /// <summary>Character data paths selected once at game boot.</summary>
     internal sealed class RoutingSnapshot
     {
+        // Reuse only the path wrappers. Every routed open still refreshes both
+        // metadata records, including reparse flags and file length. Never share
+        // a mutable FileSystemInfo between game threads.
+        [ThreadStatic]
+        private static DirectoryInfo? checkedDirectory;
+
+        [ThreadStatic]
+        private static Dictionary<string, FileInfo>? checkedFiles;
+
         private readonly string userDirectory;
         private readonly string sourceDirectory;
         private readonly ulong sourceId;
         private readonly ConcurrentDictionary<string, string> sourceFiles;
+
+        private readonly List<string> dropped = new();
+        private volatile string? fallbackStatus;
+
+        /// <summary>Gets the live fallback notice without polling the file system from the UI.</summary>
+        internal string? FallbackStatus => this.fallbackStatus;
 
         private RoutingSnapshot(string userDirectory, string sourceDirectory, ulong sourceId, ConcurrentDictionary<string, string> sourceFiles)
         {
@@ -58,7 +73,7 @@ namespace Dalamud.CharacterSync
 
             var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(NormalizeSeparators(userPath)));
             var source = Path.Combine(root, $"FFXIV_CHR{sourceId:X16}");
-            if (!IsRealDirectory(source))
+            if (!IsRealDirectory(new DirectoryInfo(source)))
             {
                 reason = $"The selected source character folder is missing, inaccessible or linked: {source}";
                 return false;
@@ -95,7 +110,7 @@ namespace Dalamud.CharacterSync
                     return;
 
                 var path = Path.Combine(source, name);
-                if (IsUsableFile(path))
+                if (IsUsableFile(new FileInfo(path)))
                     files.TryAdd(name, path);
                 else
                     unavailable.Add(name);
@@ -135,11 +150,35 @@ namespace Dalamud.CharacterSync
             if (!lookup.TryGetValue(fileName, out var sourceFile))
                 return null;
 
-            if (IsRealDirectory(this.sourceDirectory) && IsUsableFile(sourceFile))
-                return sourceFile;
+            if (checkedDirectory == null || checkedDirectory.FullName != this.sourceDirectory)
+            {
+                checkedDirectory = new DirectoryInfo(this.sourceDirectory);
+                checkedFiles = new Dictionary<string, FileInfo>(9, StringComparer.Ordinal);
+            }
 
-            // Once an alt has fallen back to its own file, keep it there until the next boot.
-            lookup.TryRemove(fileName, out _);
+            if (!checkedFiles!.TryGetValue(sourceFile, out var file))
+            {
+                file = new FileInfo(sourceFile);
+                checkedFiles.Add(sourceFile, file);
+            }
+
+            if (IsRealDirectory(checkedDirectory) && IsUsableFile(file))
+                return lookup.ContainsKey(fileName) ? sourceFile : null;
+
+            // Only a failed validation takes this lock. Publish one immutable notice
+            // even if several game threads drop routes at the same time.
+            lock (this.dropped)
+            {
+                if (lookup.TryRemove(fileName, out _))
+                {
+                    this.dropped.Add(file.Name);
+                    int remaining = this.sourceFiles.Count;
+                    string state = remaining == 0 ? "Sync is inactive." : $"Files still shared: {remaining}.";
+                    this.fallbackStatus = state + " Using each character's own copy of " + string.Join(", ", this.dropped) +
+                        " until restart. Check the source files before restarting FFXIV.";
+                }
+            }
+
             return null;
         }
 
@@ -148,17 +187,24 @@ namespace Dalamud.CharacterSync
         private static string NormalizeSeparators(string path) =>
             path.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar);
 
-        private static bool IsRealDirectory(string path)
-        {
-            var directory = new DirectoryInfo(path);
-            return directory.Exists && (directory.Attributes & FileAttributes.ReparsePoint) == 0;
-        }
-
-        private static bool IsUsableFile(string path)
+        private static bool IsRealDirectory(DirectoryInfo directory)
         {
             try
             {
-                var file = new FileInfo(path);
+                directory.Refresh();
+                return directory.Exists && (directory.Attributes & FileAttributes.ReparsePoint) == 0;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+
+        private static bool IsUsableFile(FileInfo file)
+        {
+            try
+            {
+                file.Refresh();
                 return file.Exists && (file.Attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint | FileAttributes.Device)) == 0 &&
                     file.Length > 0;
             }
